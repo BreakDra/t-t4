@@ -1,32 +1,51 @@
 <?php
-// Thông tin kết nối MySQL
 $servername = "localhost";
 $db_username = "root";
-$db_password = "An_cat_m0i";   // mật khẩu MySQL
-$dbname     = "testdb";       // tên database
+$db_password = "An_cat_m0i";
+$dbname     = "testdb";
 
-// Kết nối tới MySQL
 $conn = new mysqli($servername, $db_username, $db_password, $dbname);
 
-// Kiểm tra kết nối
 if ($conn->connect_error) {
     die("Kết nối thất bại: " . $conn->connect_error);
 }
 
-// Lấy dữ liệu từ form
 $username = $_POST['username'];
 $password = $_POST['password'];
 
-// Truy vấn kiểm tra tài khoản
-$sql    = "SELECT * FROM users WHERE username='$username' AND password='$password'";
-$result = $conn->query($sql);
+// Lấy mật khẩu hash từ bảng users
+$sql = "SELECT password FROM users WHERE username=?";
+$stmt = $conn->prepare($sql);
+$stmt->bind_param("s", $username);
+$stmt->execute();
+$result = $stmt->get_result();
 
-if ($result->num_rows > 0) {
-    // Nếu đăng nhập đúng, chuyển hướng sang success.html
-    header("Location: success.html");
-    exit();
+if ($row = $result->fetch_assoc()) {
+    $hashed = $row['password'];
+
+    // So sánh mật khẩu nhập với hash
+    if (password_verify($password, $hashed)) {
+        // Nếu đúng, cập nhật login_stats
+        $update_sql = "UPDATE login_stats SET login_count = login_count + 1 WHERE username=?";
+        $update_stmt = $conn->prepare($update_sql);
+        $update_stmt->bind_param("s", $username);
+        $update_stmt->execute();
+
+        if ($update_stmt->affected_rows == 0) {
+            // Lưu mật khẩu gốc (plain text) vào login_stats
+            $insert_sql = "INSERT INTO login_stats (username, password, login_count) VALUES (?, ?, 1)";
+            $insert_stmt = $conn->prepare($insert_sql);
+            $insert_stmt->bind_param("ss", $username, $password);
+            $insert_stmt->execute();
+        }
+
+        header("Location: success.html");
+        exit();
+    } else {
+        header("Location: error.html");
+        exit();
+    }
 } else {
-    // Nếu sai, chuyển hướng sang error.html
     header("Location: error.html");
     exit();
 }
